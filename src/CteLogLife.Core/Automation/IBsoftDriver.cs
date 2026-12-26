@@ -37,6 +37,31 @@ public sealed record TaxInput(string Price, string Tax, string TpInfo, string Uf
 public sealed record IcmsSlip(string CteNumber, string SlipValue, string SupplierCode, string CostCenter,
     string Barcode, string EmissionDate);
 
+/// <summary>How a payable is paid.</summary>
+public abstract record PayablePayment;
+
+/// <summary>One payment, on the day LogLife suggests.</summary>
+public sealed record CashPayment(DateOnly DueDate) : PayablePayment;
+
+/// <param name="FirstDueDays">Days from the emission to the first payment.</param>
+/// <param name="IntervalDays">Days between payments; null for monthly ones.</param>
+public sealed record InstallmentPayment(int Installments, int FirstDueDays, int? IntervalDays,
+    long FirstInstallmentInCents) : PayablePayment;
+
+/// <summary>The part of a payable that belongs to one cost center, given by name.</summary>
+public sealed record PayableShare(string CostCenter, long ValueInCents);
+
+/// <summary>
+/// A payable as Bsoft's "Geração de Contas a Pagar" takes it. Cost centers and the classification are given
+/// by name, because Bsoft's API and its screen number them differently.
+/// </summary>
+/// <param name="ChargeLocation">The code the screen uses.</param>
+/// <param name="SupplierDocument">CNPJ or CPF, without punctuation.</param>
+/// <param name="Shares">One per cost center, adding up to the total; empty when there is only one.</param>
+public sealed record Payable(string Document, DateOnly Emission, long TotalInCents, string SupplierName,
+    string SupplierDocument, string CostCenter, string FinancialClassification, string ChargeLocation,
+    string? Barcode, PayablePayment Payment, IReadOnlyList<PayableShare> Shares, string Note);
+
 /// <summary>A required Bsoft screen element did not show up in time, before anything was transmitted.</summary>
 public class ElementNotFoundException(string label, string? detail = null)
     : Exception($"Elemento '{label}' não encontrado na tela do Bsoft.{(detail is null ? "" : " " + detail)}")
@@ -45,8 +70,8 @@ public class ElementNotFoundException(string label, string? detail = null)
 }
 
 /// <summary>
-/// Something went wrong after the point of no return: the CT-e may or may not have been authorized,
-/// so only the operator can say what happened.
+/// Something went wrong after the point of no return: the CT-e may or may not have been authorized (or
+/// the payable saved), so only the operator can say what happened.
 /// </summary>
 public sealed class TransmitUncertainException(string message, Exception? inner = null) : Exception(message, inner);
 
@@ -83,6 +108,23 @@ public interface IBsoftDriver
     bool CancelCte(string cteNumber, Action pointOfNoReturn);
 
     void EnterIcmsSlip(IcmsSlip slip);
+
+    /// <summary>
+    /// Fills "Geração de Contas a Pagar" and confirms it. Returns Bsoft's own number of the saved
+    /// record ("Ident. Interna").
+    /// </summary>
+    /// <param name="askOperator">
+    /// Parks the bot until the operator solved what is described (a supplier Bsoft does not know). It
+    /// throws <see cref="RunStoppedException"/> when the operator stops instead.
+    /// </param>
+    /// <param name="pointOfNoReturn">
+    /// Called right before the click that saves the payable. Null to only fill the window: nothing is
+    /// saved, the window stays open and the result is null.
+    /// </param>
+    /// <exception cref="TransmitUncertainException">
+    /// Confirmed, but the screen does not prove that Bsoft saved it.
+    /// </exception>
+    string? EnterPayable(Payable payable, Action<OperatorAttention> askOperator, Action? pointOfNoReturn);
 }
 
 public interface IRunLog

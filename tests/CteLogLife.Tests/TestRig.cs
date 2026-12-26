@@ -96,6 +96,29 @@ public sealed class FakeDriver : IBsoftDriver
     }
 
     public void EnterIcmsSlip(IcmsSlip slip) => Slips.Add(slip);
+
+    public List<Payable> Payables { get; } = [];
+
+    /// <summary>Runs before the confirmation; throw to simulate a failure there, or ask the operator.</summary>
+    public Action<Payable, Action<OperatorAttention>>? BeforePayable { get; set; }
+
+    /// <summary>Runs after the point of no return.</summary>
+    public Action<Payable>? AfterPayable { get; set; }
+
+    public bool LastPayableConfirmed { get; private set; }
+    public int NextInternalId { get; set; } = 84207;
+
+    public string? EnterPayable(Payable payable, Action<OperatorAttention> askOperator, Action? pointOfNoReturn)
+    {
+        Payables.Add(payable);
+        LastPayableConfirmed = false;
+        BeforePayable?.Invoke(payable, askOperator);
+        if (pointOfNoReturn is null) return null;
+        pointOfNoReturn();
+        LastPayableConfirmed = true;
+        AfterPayable?.Invoke(payable);
+        return (NextInternalId++).ToString();
+    }
 }
 
 public sealed class RecordingOperator : IOperator

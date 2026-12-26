@@ -14,7 +14,7 @@ namespace CteLogLife.Bsoft;
 /// <c>redo</c> click into their field and replace its contents, so they can be done again from the
 /// start; they are the ones the bot repeats when Bsoft was used during a pause.
 /// </summary>
-public sealed class BsoftDriver(DesktopBot bot, IRunLog log) : IBsoftDriver, IDisposable
+public sealed partial class BsoftDriver(DesktopBot bot, IRunLog log) : IBsoftDriver, IDisposable
 {
     private const double M = 0.97;
     private const int CopyAttempts = 5;
@@ -95,6 +95,16 @@ public sealed class BsoftDriver(DesktopBot bot, IRunLog log) : IBsoftDriver, IDi
     /// <param name="waitBeforePasteMs">A pause between clicking into the field and pasting.</param>
     private void SearchCnpj(IReadOnlyList<string> cnpjs, string role, int waitBeforePasteMs = 0)
     {
+        if (TrySearchCnpj(cnpjs, role, waitBeforePasteMs)) return;
+        throw new ElementNotFoundException(OneResult,
+            $"O Bsoft não localizou o {role} ({string.Join(", ", cnpjs)}). Confira o cadastro.");
+    }
+
+    /// <summary><see cref="SearchCnpj"/> for a company that may not be registered: false when it is not.</summary>
+    /// <param name="clearFirst">Empties the field first, so typing the same CNPJ again is a new search.</param>
+    private bool TrySearchCnpj(IReadOnlyList<string> cnpjs, string role, int waitBeforePasteMs = 0,
+        bool clearFirst = false)
+    {
         var rowsBefore = false;
         foreach (var cnpj in cnpjs)
         {
@@ -105,16 +115,19 @@ public sealed class BsoftDriver(DesktopBot bot, IRunLog log) : IBsoftDriver, IDi
             bot.Step($"CNPJ do {role}", CnpjField, () =>
             {
                 bot.DoubleClickRelative(13, 24);
+                if (clearFirst)
+                {
+                    bot.SelectAll();
+                    bot.Press(Key.Delete);
+                }
                 if (waitBeforePasteMs > 0) bot.Wait(waitBeforePasteMs);
                 bot.PasteText(cnpj);
             }, redo: true);
-            if (SelectFirstResult(rowsBefore, 1500)) return;
+            if (SelectFirstResult(rowsBefore, 1500)) return true;
         }
 
         // A slow search gets a few more seconds; without a result nothing is confirmed.
-        if (SelectFirstResult(rowsBefore, 6000)) return;
-        throw new ElementNotFoundException(OneResult,
-            $"O Bsoft não localizou o {role} ({string.Join(", ", cnpjs)}). Confira o cadastro.");
+        return SelectFirstResult(rowsBefore, 6000);
     }
 
     /// <summary>
