@@ -396,6 +396,104 @@ public partial class MainViewModel : ObservableObject
     [RelayCommand]
     private Task EnterSlips() => RunAsync("Lançar guias de ICMS", true, ct => Maintenance.EnterIcmsSlipsAsync(ct));
 
+    // ------------------------------------------------------------------ payables (contas a pagar)
+
+    /// <summary>How many of the incomplete requests are listed; the rest are only counted.</summary>
+    private const int ListedIncomplete = 30;
+
+    private PayablesFlow Payables => new(_host.Context);
+
+    [ObservableProperty] private string _payablesSummary = "Clique em Atualizar lista para ver o que há para lançar.";
+
+    public ObservableCollection<ReviewPayable> PayablesToReview { get; } = [];
+    public ObservableCollection<IncompletePayable> PayablesIncomplete { get; } = [];
+
+    [ObservableProperty] private bool _hasPayablesToReview;
+    [ObservableProperty] private bool _hasPayablesIncomplete;
+
+    [RelayCommand]
+    private async Task RefreshPayables()
+    {
+        if (IsBusy) return;
+        IsBusy = true;
+        StatusText = "Buscando contas a pagar…";
+        try
+        {
+            ShowPayables(await Task.Run(() => Payables.ListAsync(CancellationToken.None)));
+        }
+        catch (ApiException ex)
+        {
+            _windows.ShowResult("Contas a pagar", "❌ " + ex.Message);
+        }
+        finally
+        {
+            IsBusy = false;
+            StatusText = "Pronto";
+        }
+    }
+
+    public void ShowPayables(PayablesList list)
+    {
+        PayablesToReview.Clear();
+        foreach (var item in list.ToReview) PayablesToReview.Add(item);
+        PayablesIncomplete.Clear();
+        foreach (var item in list.Incomplete.Take(ListedIncomplete)) PayablesIncomplete.Add(item);
+        HasPayablesToReview = PayablesToReview.Count > 0;
+        HasPayablesIncomplete = PayablesIncomplete.Count > 0;
+
+        var hidden = list.Incomplete.Count - PayablesIncomplete.Count;
+        PayablesSummary = !list.Enabled
+            ? "O lançamento ainda não foi ligado no sistema LogLife (falta a data de início)."
+            : $"{list.Ready.Count} pronto(s) · {list.Incomplete.Count} incompleto(s) · {list.ToReview.Count} a conferir"
+              + (hidden > 0 ? $". A lista mostra os {ListedIncomplete} primeiros incompletos." : "");
+    }
+
+    [RelayCommand]
+    private Task FillPayables() => RunPayablesAsync("Preencher contas a pagar", fillOnly: true);
+
+    [RelayCommand]
+    private Task LaunchPayables()
+    {
+        if (!_windows.Confirm("Lançar contas a pagar",
+                "O robô vai lançar no Bsoft todos os atendimentos prontos e clicar em Confirmar em cada um.\n\n"
+                + "Para só ver o preenchimento, use \"Preencher sem confirmar\".", "Lançar"))
+            return Task.CompletedTask;
+        return RunPayablesAsync("Lançar contas a pagar", fillOnly: false);
+    }
+
+    private async Task RunPayablesAsync(string title, bool fillOnly)
+    {
+        if (IsBusy) return;
+        await RunAsync(title, true, ct => Payables.RunAsync(fillOnly, ct));
+        await RefreshPayables();
+    }
+
+    [RelayCommand]
+    private Task PayableWasLaunched(ReviewPayable item) => ResolvePayableAsync(item, launched: true);
+
+    [RelayCommand]
+    private Task PayableWasNotLaunched(ReviewPayable item) => ResolvePayableAsync(item, launched: false);
+
+    private async Task ResolvePayableAsync(ReviewPayable item, bool launched)
+    {
+        if (IsBusy) return;
+        var question = launched
+            ? $"Você conferiu no Bsoft que o atendimento {item.Support.Protocol} foi lançado?\n\n"
+              + "Ele fica marcado como lançado e não volta para a fila."
+            : $"Você conferiu no Bsoft que o atendimento {item.Support.Protocol} NÃO foi lançado, e nenhum outro "
+              + "computador está lançando agora?\n\nEle volta para a fila e será lançado na próxima execução.";
+        if (!_windows.Confirm("Conferir no Bsoft", question, launched ? "Foi lançado" : "Não foi lançado")) return;
+
+        await RunAsync("Conferência de conta a pagar", false, async ct =>
+        {
+            await Payables.ResolveAsync(item, launched, ct);
+            return launched
+                ? $"✅ Atendimento {item.Support.Protocol} marcado como lançado."
+                : $"✅ Atendimento {item.Support.Protocol} devolvido para a fila.";
+        });
+        await RefreshPayables();
+    }
+
     [RelayCommand]
     private void OpenConference() => _windows.OpenConference();
 

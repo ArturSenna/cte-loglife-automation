@@ -369,6 +369,77 @@
                                 </StackPanel>
                             </StackPanel>
                         </Border>
+
+                        <Border Style="{StaticResource CardBorder}">
+                            <StackPanel>
+                                <TextBlock Text="Contas a pagar" Style="{StaticResource CardTitle}" />
+                                <TextBlock Style="{StaticResource CardHint}">
+                                    <Run Text="Lança no Bsoft os atendimentos de pagamento já concluídos no sistema." />
+                                    <LineBreak />
+                                    <Run Text="{Binding PayablesSummary, Mode=OneWay}" FontWeight="SemiBold" />
+                                </TextBlock>
+                                <StackPanel Orientation="Horizontal">
+                                    <Button Style="{StaticResource QuietButton}" Margin="0,0,10,0"
+                                            Command="{Binding RefreshPayablesCommand}" Content="Atualizar lista" />
+                                    <Button Style="{StaticResource QuietButton}" Margin="0,0,10,0"
+                                            Command="{Binding FillPayablesCommand}" Content="Preencher sem confirmar" />
+                                    <Button Style="{StaticResource ActionButton}"
+                                            Command="{Binding LaunchPayablesCommand}" Content="Lançar contas a pagar" />
+                                </StackPanel>
+
+                                <StackPanel Visibility="{Binding HasPayablesToReview, Converter={StaticResource Visible}}" Margin="0,18,0,0">
+                                    <TextBlock Text="A conferir no Bsoft" Style="{StaticResource FieldLabel}" />
+                                    <ItemsControl ItemsSource="{Binding PayablesToReview}">
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate>
+                                                <Grid Margin="0,8,0,0">
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="*" />
+                                                        <ColumnDefinition Width="Auto" />
+                                                    </Grid.ColumnDefinitions>
+                                                    <StackPanel Margin="0,0,16,0">
+                                                        <TextBlock FontSize="13.5" FontWeight="SemiBold" Foreground="{StaticResource Ink}" TextWrapping="Wrap">
+                                                            <Run Text="Atendimento" /> <Run Text="{Binding Support.Protocol, Mode=OneWay}" />
+                                                            <Run Text="·" /> <Run Text="{Binding Support.OriginText, Mode=OneWay}" />
+                                                        </TextBlock>
+                                                        <TextBlock Text="{Binding Situation}" FontSize="13" Foreground="{StaticResource Warning}"
+                                                                   TextWrapping="Wrap" Margin="0,2,0,0" />
+                                                        <TextBlock Text="{Binding Detail}" FontSize="12" Foreground="{StaticResource InkFaint}"
+                                                                   TextWrapping="Wrap" Margin="0,2,0,0" />
+                                                    </StackPanel>
+                                                    <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                                                        <Button Style="{StaticResource QuietButton}" Content="Foi lançado" Margin="0,0,8,0"
+                                                                Command="{Binding DataContext.PayableWasLaunchedCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+                                                                CommandParameter="{Binding}" />
+                                                        <Button Style="{StaticResource QuietButton}" Content="Não foi lançado"
+                                                                Command="{Binding DataContext.PayableWasNotLaunchedCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+                                                                CommandParameter="{Binding}" />
+                                                    </StackPanel>
+                                                </Grid>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                </StackPanel>
+
+                                <StackPanel Visibility="{Binding HasPayablesIncomplete, Converter={StaticResource Visible}}" Margin="0,18,0,0">
+                                    <TextBlock Text="Incompletos (não são lançados)" Style="{StaticResource FieldLabel}" />
+                                    <ItemsControl ItemsSource="{Binding PayablesIncomplete}">
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate>
+                                                <StackPanel Margin="0,8,0,0">
+                                                    <TextBlock FontSize="13.5" FontWeight="SemiBold" Foreground="{StaticResource Ink}" TextWrapping="Wrap">
+                                                        <Run Text="Atendimento" /> <Run Text="{Binding Support.Protocol, Mode=OneWay}" />
+                                                        <Run Text="·" /> <Run Text="{Binding Support.OriginText, Mode=OneWay}" />
+                                                    </TextBlock>
+                                                    <TextBlock Text="{Binding IssuesText}" FontSize="12" Foreground="{StaticResource InkFaint}"
+                                                               TextWrapping="Wrap" Margin="0,2,0,0" />
+                                                </StackPanel>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                </StackPanel>
+                            </StackPanel>
+                        </Border>
                     </StackPanel>
 
                     <!-- ================= Pendências -->

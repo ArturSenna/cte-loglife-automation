@@ -41,6 +41,16 @@ internal static class Snapshot
             Save(window, Path.Combine(folder, $"page-{page}.png"));
         }
 
+        var support = new PayableSupport("1", "20431", "Solicitação de pagamento", "Coletador", "COLETA RÁPIDA LTDA");
+        window.ViewModel.ShowPayables(new PayablesList(true, [],
+            [new IncompletePayable(support with { Protocol = "20440", Origin = "LLM", OriginName = "" },
+                ["Fornecedor sem CNPJ/CPF", "Classificação financeira não preenchida"])],
+            [new ReviewPayable(support, true, "4512", "FINANCEIRO LOGLIFE", "17/11/2026 14:30", "")]));
+        window.ViewModel.Page = AppPage.Tools;
+        window.ScrollPageToBottom();
+        Pump();
+        Save(window, Path.Combine(folder, "page-Tools-payables.png"));
+
         window.ViewModel.Page = AppPage.Settings;
         window.ScrollPageToBottom();
         Pump();

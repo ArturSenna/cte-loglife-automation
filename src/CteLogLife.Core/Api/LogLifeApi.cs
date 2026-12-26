@@ -195,6 +195,24 @@ public sealed class LogLifeApi : IDisposable
         return PostJsonAsync("uploads/cte-complementary/json", new { data = new[] { item } }, ct);
     }
 
+    // ------------------------------------------------------------------ payables (Contas a Pagar)
+
+    /// <summary>The finished requests to launch in Bsoft: ready, incomplete and waiting to be checked.</summary>
+    public Task<JsonElement> GetBsoftPayablesAsync(CancellationToken ct) =>
+        GetJsonAsync("supports/bsoft-payables", ApiAuth.Private, ct);
+
+    /// <summary>Reserves a request for this run. HTTP 409 when it is already reserved or launched.</summary>
+    public Task ClaimBsoftPayableAsync(string supportId, CancellationToken ct) =>
+        PostJsonAsync($"supports/{Uri.EscapeDataString(supportId)}/bsoft-payable/claim", new { }, ct);
+
+    /// <param name="status">"launched", "uncertain", or "released" when nothing was saved in Bsoft.</param>
+    public Task ReportBsoftPayableAsync(string supportId, string status, string? internalId, string? note,
+        CancellationToken ct) =>
+        PostJsonAsync($"supports/{Uri.EscapeDataString(supportId)}/bsoft-payable/result",
+            new { status, bsoftInternalId = internalId, note }, ct);
+
+    // ------------------------------------------------------------------ files
+
     /// <summary>The older CSV upload of CT-e numbers (Protocolo, CTE Loglife, Data Emissão CTE).</summary>
     public Task UploadCteLoglifeCsvAsync(string csvPath, CancellationToken ct) =>
         UploadAsync("uploads/cte-loglife", csvPath, "csv_file", "text/csv", null, ct);
