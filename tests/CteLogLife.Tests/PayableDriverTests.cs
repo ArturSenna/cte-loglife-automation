@@ -210,6 +210,31 @@ public class PayableDriverTests : IDisposable
         Assert.False(_screen.Confirmed);
     }
 
+    [Theory]
+    [InlineData("centro")]
+    [InlineData("classificacao")]
+    [InlineData("cobranca")]
+    public void What_a_field_lost_is_typed_again(string field)
+    {
+        _screen.Loses[field] = 1;
+        Launch(Cash);
+        Holds(("centro", "EXA - EMPRESA EXEMPLO"), ("classificacao", "SERVIÇOS DE TERCEIROS"), ("cobranca", "501"),
+            ("nome da cobranca", "BANCO EXEMPLO S.A."));
+        Assert.True(_screen.Confirmed);
+    }
+
+    [Theory]
+    [InlineData("centro", "Centro de custo")]
+    [InlineData("classificacao", "Classificação financeira")]
+    [InlineData("cobranca", "Local de cobrança")]
+    public void A_field_that_stays_empty_stops_the_launch(string field, string name)
+    {
+        _screen.Loses[field] = int.MaxValue;
+        var error = Assert.Throws<ElementNotFoundException>(() => { Launch(Cash); });
+        Assert.Contains(name, error.Message);
+        Assert.False(_screen.Confirmed);
+    }
+
     [Fact]
     public void A_classification_completed_with_a_longer_name_stops_the_launch()
     {

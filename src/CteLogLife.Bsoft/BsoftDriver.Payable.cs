@@ -37,6 +37,9 @@ public sealed partial class BsoftDriver
 
     private const int ReadAttempts = 5;
 
+    /// <summary>Bsoft now and then loses what is typed in a field, so a wrong one is typed again before giving up.</summary>
+    private const int TypeAttempts = 3;
+
     /// <summary>The last record read back, so an old one left on screen is not taken for a new one.</summary>
     private string? _lastInternalId;
 
@@ -237,16 +240,20 @@ public sealed partial class BsoftDriver
     /// </summary>
     private void Choose(string field, string anchor, double dx, string name, string typed, Func<string, bool> isRight)
     {
-        bot.Step(field, anchor, () =>
+        var chosen = "";
+        for (var attempt = 1; attempt <= TypeAttempts; attempt++)
         {
-            bot.ClickRelative(dx, 24);
-            bot.SelectAll();
-            bot.TypeLikeAPerson(typed, 80);
-            bot.Tab();
-        }, redo: true);
+            bot.Step(field, anchor, () =>
+            {
+                bot.ClickRelative(dx, 24);
+                bot.SelectAll();
+                bot.TypeLikeAPerson(typed, 80);
+                bot.Tab();
+            }, redo: true);
 
-        var chosen = ReadField(anchor, dx, 24);
-        if (isRight(chosen)) return;
+            chosen = ReadField(anchor, dx, 24);
+            if (isRight(chosen)) return;
+        }
         throw new ElementNotFoundException(anchor, $"{field}: o Bsoft não tem \"{name}\" nesta tela "
             + (chosen.Length > 0 ? $"(o campo ficou com \"{chosen}\")." : "(o campo ficou vazio)."));
     }
@@ -261,14 +268,17 @@ public sealed partial class BsoftDriver
     /// <summary>The bank goes by the code finance uses on this screen. An unknown code leaves the name empty.</summary>
     private void FillChargeLocation(string code)
     {
-        bot.Step("Local de cobrança", PayableChargeLocation, () =>
+        for (var attempt = 1; attempt <= TypeAttempts; attempt++)
         {
-            Replace(22, 24, code);
-            bot.Tab();
-        }, redo: true);
-        if (ReadField(PayableChargeLocation, 210, 24).Length == 0)
-            throw new ElementNotFoundException(PayableChargeLocation,
-                $"Local de cobrança: o Bsoft não reconheceu o código {code}.");
+            bot.Step("Local de cobrança", PayableChargeLocation, () =>
+            {
+                Replace(22, 24, code);
+                bot.Tab();
+            }, redo: true);
+            if (ReadField(PayableChargeLocation, 210, 24).Length > 0) return;
+        }
+        throw new ElementNotFoundException(PayableChargeLocation,
+            $"Local de cobrança: o Bsoft não reconheceu o código {code}.");
     }
 
     private void Replace(double dx, double dy, string text)

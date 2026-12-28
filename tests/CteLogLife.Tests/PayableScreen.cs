@@ -51,6 +51,9 @@ public sealed class PayableScreen
     public List<string> Names { get; } =
         ["EXA - EMPRESA EXEMPLO", "TST - EMPRESA TESTE", "SERVIÇOS DE TERCEIROS", "BANCO EXEMPLO S.A."];
 
+    /// <summary>How many times a field still loses what was typed in it, as Bsoft does now and then.</summary>
+    public Dictionary<string, int> Loses { get; } = [];
+
     /// <summary>What the key Down chooses in "Tipo", starting from "À Vista".</summary>
     public string BelowCash { get; set; } = "A Prazo";
 
@@ -214,6 +217,11 @@ public sealed class PayableScreen
     /// <summary>Leaving a field: a name is completed from the registry, and the bank's code brings its name.</summary>
     private void Leave()
     {
+        if (_focus is not null && Loses.GetValueOrDefault(_focus) > 0)
+        {
+            Loses[_focus]--;
+            Values[_focus] = "";
+        }
         if (_focus is "centro" or "classificacao" or "rateio centro")
             Values[_focus] = Now().Length == 0
                 ? ""
