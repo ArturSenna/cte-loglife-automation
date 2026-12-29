@@ -98,6 +98,11 @@ public class TemplateTests : IDisposable
             "guia_icms_data_movimento", "guia_icms_codigo_fornecedor", "guia_icms_centro_custo",
             "guia_icms_pre_cadastrada", "guia_icms_local_cobranca", "guia_icms_codigo_barras",
             "guia_icms_observacao", "guia_icms_confirmar", "busca_cliente_primeira_linha",
+            "conta_pagar_cabecalho", "conta_pagar_centro_custo", "conta_pagar_tipo", "conta_pagar_tipo_parcelado",
+            "conta_pagar_data_1_vencimento", "conta_pagar_parcelamento", "conta_pagar_parcelamento_mensal",
+            "conta_pagar_valor_1_parcela", "conta_pagar_classificacao", "conta_pagar_local_cobranca",
+            "conta_pagar_codigo_barras", "conta_pagar_aba_rateio", "conta_pagar_rateio_incluir",
+            "conta_pagar_rateio_janela", "conta_pagar_rateio_completo", "conta_pagar_lancado_cabecalho", "conta_pagar_ident_interna",
         ];
         Assert.All(labels, label => Assert.True(_store.Image(label) is not null, $"sem imagem para '{label}'"));
     }
