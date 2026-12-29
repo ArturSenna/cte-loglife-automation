@@ -41,6 +41,13 @@ public class PayablesFlowTests : IDisposable
         return json.RootElement.TryGetProperty("status", out var status) ? " " + status.GetString() : "";
     }
 
+    /// <summary>One field of the bodies sent to an address, in order (null when it was sent empty).</summary>
+    private List<string?> Sent(string path, string field) => _rig.Http.To($"/api/supports/{path}").Select(call =>
+    {
+        using var json = JsonDocument.Parse(call.Body);
+        return json.RootElement.GetProperty(field).GetString();
+    }).ToList();
+
     /// <summary>The operator clicks Continuar on every question.</summary>
     private List<OperatorAttention> ContinueAlways()
     {
@@ -70,6 +77,36 @@ public class PayablesFlowTests : IDisposable
             payable.CostCenter, payable.FinancialClassification, payable.ChargeLocation, payable.Barcode));
         Assert.Equal(new CashPayment(new DateOnly(2026, 12, 5)), payable.Payment);
         Assert.False(_rig.Control.InCritical);
+    }
+
+    [Fact]
+    public async Task Each_reservation_has_its_own_id_and_the_result_carries_it()
+    {
+        Serve(Ready("a", "1") + "," + Ready("b", "2"));
+        await _flow.RunAsync(fillOnly: false, CancellationToken.None);
+
+        var first = Assert.Single(Sent("a/bsoft-payable/claim", "claimId"));
+        var second = Assert.Single(Sent("b/bsoft-payable/claim", "claimId"));
+        Assert.True(Guid.TryParseExact(first, "D", out _));
+        Assert.NotEqual(first, second);
+        Assert.Equal([first], Sent("a/bsoft-payable/result", "claimId"));
+        Assert.Equal([second], Sent("b/bsoft-payable/result", "claimId"));
+    }
+
+    [Fact]
+    public async Task A_reservation_whose_answer_was_lost_is_repeated_with_the_same_id()
+    {
+        var answers = 0;
+        _rig.Ctx.Api.RetryDelays = [TimeSpan.Zero];
+        Serve(Ready("a", "1"), call => call.Path.EndsWith("/claim") && answers++ == 0
+            ? FakeApi.Json("{}", HttpStatusCode.BadGateway)
+            : null);
+        var message = await _flow.RunAsync(fillOnly: false, CancellationToken.None);
+
+        var ids = Sent("a/bsoft-payable/claim", "claimId");
+        Assert.Equal(2, ids.Count);
+        Assert.Equal(ids[0], ids[1]);
+        Assert.Contains("Lançados: 1", message);
     }
 
     [Fact]
@@ -112,6 +149,7 @@ public class PayablesFlowTests : IDisposable
         Assert.Contains("Lançados: 1\nErros: 1", message);
         Assert.Equal(["a/bsoft-payable/claim", "a/bsoft-payable/result released",
             "b/bsoft-payable/claim", "b/bsoft-payable/result launched"], Writes());
+        Assert.Contains("conta_pagar_tipo", Assert.Single(Sent("a/bsoft-payable/result", "note")));
     }
 
     [Fact]
@@ -154,6 +192,7 @@ public class PayablesFlowTests : IDisposable
 
         Assert.Contains("interrompida", message);
         Assert.Equal(["a/bsoft-payable/claim", "a/bsoft-payable/result released"], Writes());
+        Assert.Null(Assert.Single(Sent("a/bsoft-payable/result", "note")));
         Assert.All(_rig.Queue.Snapshot(), item => Assert.Equal(QueueItemState.Skipped, item.State));
     }
 
@@ -174,7 +213,7 @@ public class PayablesFlowTests : IDisposable
               + "," + Ready("b", "2").Replace("\"cash\"", "\"outra\""),
             incomplete: """{"supportId":"c","protocol":"3","origin":"LLM","originName":null,"issues":["Sem documento"]}""",
             toReview: """
-            {"supportId":"d","protocol":"4","origin":"LLM","status":"uncertain","document":"77",
+            {"supportId":"d","protocol":"4","origin":"LLM","claimId":"c-1","status":"uncertain","document":"77",
              "claimedBy":"FINANCEIRO","claimedAt":"2026-11-17T17:30:00.000Z","note":null}
             """);
         var list = await _flow.ListAsync(CancellationToken.None);
@@ -184,6 +223,7 @@ public class PayablesFlowTests : IDisposable
             list.Incomplete.Select(item => item.IssuesText));
         var review = Assert.Single(list.ToReview);
         Assert.True(review.Uncertain);
+        Assert.Equal("c-1", review.ClaimId);
         Assert.Equal("Documento 77 · FINANCEIRO · 17/11/2026 14:30", review.Detail);
         Assert.Equal("LLM", review.Support.OriginText);
     }
@@ -204,8 +244,9 @@ public class PayablesFlowTests : IDisposable
     [InlineData(false, "released")]
     public async Task The_operator_says_what_became_of_one_left_to_check(bool launched, string status)
     {
-        var item = new ReviewPayable(new PayableSupport("d", "4", "", "LLM", ""), true, "", "", "", "");
+        var item = new ReviewPayable(new PayableSupport("d", "4", "", "LLM", ""), "c-1", true, "", "", "", "");
         await _flow.ResolveAsync(item, launched, CancellationToken.None);
         Assert.Equal([$"d/bsoft-payable/result {status}"], Writes());
+        Assert.Equal(["c-1"], Sent("d/bsoft-payable/result", "claimId"));
     }
 }

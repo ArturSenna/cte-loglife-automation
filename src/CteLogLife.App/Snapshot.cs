@@ -45,7 +45,7 @@ internal static class Snapshot
         window.ViewModel.ShowPayables(new PayablesList(true, [],
             [new IncompletePayable(support with { Protocol = "20440", Origin = "LLM", OriginName = "" },
                 ["Fornecedor sem CNPJ/CPF", "Classificação financeira não preenchida"])],
-            [new ReviewPayable(support, true, "4512", "FINANCEIRO LOGLIFE", "17/11/2026 14:30", "")]));
+            [new ReviewPayable(support, "", true, "4512", "FINANCEIRO LOGLIFE", "17/11/2026 14:30", "")]));
         window.ViewModel.Page = AppPage.Tools;
         window.ScrollPageToBottom();
         Pump();

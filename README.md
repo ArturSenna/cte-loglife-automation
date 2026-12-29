@@ -81,8 +81,9 @@ O que muda para quem opera:
   Bsoft, então duas máquinas não lançam o mesmo. O fornecedor é sempre buscado pelo CNPJ/CPF: se o Bsoft não o
   conhece, o robô para, você o cadastra e clica em Continuar. Um lançamento só conta como feito quando a tela
   "Lançamento de Contas a Pagar" mostra o mesmo documento com a "Ident. Interna" preenchida; sem isso ele fica
-  em "A conferir" e não é lançado de novo sozinho. **Preencher sem confirmar** preenche a janela, espera você
-  conferir e não grava nem marca nada.
+  em "A conferir" e não é lançado de novo sozinho. Quando o preenchimento falha antes de confirmar, o
+  atendimento volta para a fila e o motivo fica no histórico dele no sistema. **Preencher sem confirmar**
+  preenche a janela, espera você conferir e não grava nem marca nada.
 - Pastas, relatórios e o login do sistema ficam em `%LOCALAPPDATA%\CTe LogLife` (o login criptografado
   pela conta do Windows). Na primeira abertura eles são importados dos arquivos `.txt` e do `.env` antigos.
   O x-token das rotas públicas é um só para todos e já vem no programa (`LogLifeApi.PublicToken`).

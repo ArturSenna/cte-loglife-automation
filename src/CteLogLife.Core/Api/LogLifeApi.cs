@@ -202,14 +202,20 @@ public sealed class LogLifeApi : IDisposable
         GetJsonAsync("supports/bsoft-payables", ApiAuth.Private, ct);
 
     /// <summary>Reserves a request for this run. HTTP 409 when it is already reserved or launched.</summary>
-    public Task ClaimBsoftPayableAsync(string supportId, CancellationToken ct) =>
-        PostJsonAsync($"supports/{Uri.EscapeDataString(supportId)}/bsoft-payable/claim", new { }, ct);
+    /// <param name="claimId">
+    /// A new UUID for each reservation. Calls are repeated when the answer is lost, and it is how the
+    /// system tells the repetition from another computer signed in with the same user.
+    /// </param>
+    public Task ClaimBsoftPayableAsync(string supportId, string claimId, CancellationToken ct) =>
+        PostJsonAsync($"supports/{Uri.EscapeDataString(supportId)}/bsoft-payable/claim", new { claimId }, ct);
 
+    /// <param name="claimId">The reservation this is about; null when the system did not say which one it is.</param>
     /// <param name="status">"launched", "uncertain", or "released" when nothing was saved in Bsoft.</param>
-    public Task ReportBsoftPayableAsync(string supportId, string status, string? internalId, string? note,
-        CancellationToken ct) =>
+    /// <param name="note">With "released", why it failed: the system keeps it in the request's history.</param>
+    public Task ReportBsoftPayableAsync(string supportId, string? claimId, string status, string? internalId,
+        string? note, CancellationToken ct) =>
         PostJsonAsync($"supports/{Uri.EscapeDataString(supportId)}/bsoft-payable/result",
-            new { status, bsoftInternalId = internalId, note }, ct);
+            new { claimId, status, bsoftInternalId = internalId, note }, ct);
 
     // ------------------------------------------------------------------ files
 

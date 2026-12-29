@@ -23,8 +23,9 @@ public sealed record IncompletePayable(PayableSupport Support, IReadOnlyList<str
 }
 
 /// <summary>A request some run reserved without saying how it ended: only a person can tell.</summary>
-public sealed record ReviewPayable(PayableSupport Support, bool Uncertain, string Document, string ClaimedBy,
-    string ClaimedAt, string Note)
+/// <param name="ClaimId">The reservation that was listed: a newer one is not released in its place.</param>
+public sealed record ReviewPayable(PayableSupport Support, string ClaimId, bool Uncertain, string Document,
+    string ClaimedBy, string ClaimedAt, string Note)
 {
     public string Situation => Uncertain
         ? "Confirmado, sem prova de que o Bsoft gravou"
@@ -67,14 +68,15 @@ public sealed class PayablesFlow(FlowContext ctx)
             }
         }
         return new PayablesList(root.Get("enabled") is { ValueKind: JsonValueKind.True }, ready, incomplete,
-            root.Items("toReview").Select(item => new ReviewPayable(Support(item), item.Str("status") == "uncertain",
-                item.Str("document"), item.Str("claimedBy"), Moment(item.Str("claimedAt")), item.Str("note"))).ToList());
+            root.Items("toReview").Select(item => new ReviewPayable(Support(item), item.Str("claimId"),
+                item.Str("status") == "uncertain", item.Str("document"), item.Str("claimedBy"),
+                Moment(item.Str("claimedAt")), item.Str("note"))).ToList());
     }
 
     /// <summary>What the operator found in Bsoft about a request that was left to be checked.</summary>
     public Task ResolveAsync(ReviewPayable item, bool launched, CancellationToken ct) =>
-        ctx.Api.ReportBsoftPayableAsync(item.Support.SupportId, launched ? "launched" : "released", null,
-            launched ? "Conferido no Bsoft pelo operador." : null, ct);
+        ctx.Api.ReportBsoftPayableAsync(item.Support.SupportId, item.ClaimId.Length > 0 ? item.ClaimId : null,
+            launched ? "launched" : "released", null, launched ? "Conferido no Bsoft pelo operador." : null, ct);
 
     /// <param name="fillOnly">
     /// Fills each window and waits for the operator to look at it. Nothing is confirmed in Bsoft, and
@@ -100,6 +102,7 @@ public sealed class PayablesFlow(FlowContext ctx)
         while (true)
         {
             ReadyPayable? item = null;
+            var claimId = Guid.NewGuid().ToString();
             var reserved = false;
             try
             {
@@ -112,7 +115,7 @@ public sealed class PayablesFlow(FlowContext ctx)
                 if (!fillOnly)
                 {
                     ctx.Queue.Step = "Reservando no sistema";
-                    if (!await ClaimAsync(item)) continue;
+                    if (!await ClaimAsync(item, claimId)) continue;
                     reserved = true;
                 }
 
@@ -134,7 +137,7 @@ public sealed class PayablesFlow(FlowContext ctx)
                     // Saved in Bsoft: from here on it is never released, whatever happens to the record of it.
                     reserved = false;
                     ctx.Queue.Step = "Registrando no sistema";
-                    var recorded = await ReportAsync(item, "launched", internalId, null);
+                    var recorded = await ReportAsync(item, claimId, "launched", internalId, null);
                     ctx.Log.Info($"Atendimento {item.Support.Protocol} lançado no Bsoft (Ident. Interna {internalId}).");
                     ctx.Queue.Finish(item.Support.SupportId, QueueItemState.Done,
                         recorded ? $"lançado ({internalId})" : "lançado; falta registrar no sistema");
@@ -145,14 +148,14 @@ public sealed class PayablesFlow(FlowContext ctx)
             {
                 uncertain++;
                 ctx.Log.Error($"Atendimento {item.Support.Protocol}: {ex.Message} Confira no Bsoft se ele foi lançado.");
-                await ReportAsync(item, "uncertain", null, ex.Message);
+                await ReportAsync(item, claimId, "uncertain", null, ex.Message);
                 ctx.Queue.Finish(item.Support.SupportId, QueueItemState.Failed, "conferir no Bsoft");
             }
             catch (OperationCanceledException)
             {
                 if (item is not null)
                 {
-                    if (reserved) await ReportAsync(item, "released", null, null);
+                    if (reserved) await ReportAsync(item, claimId, "released", null, null);
                     ctx.Queue.Finish(item.Support.SupportId, QueueItemState.Skipped, "interrompido");
                 }
                 ctx.Queue.SkipPending("interrompido");
@@ -163,7 +166,7 @@ public sealed class PayablesFlow(FlowContext ctx)
             {
                 errors++;
                 ctx.Log.Error($"Atendimento {item.Support.Protocol} não lançado: {ex.Message}");
-                if (reserved) await ReportAsync(item, "released", null, null);
+                if (reserved) await ReportAsync(item, claimId, "released", null, ex.Message);
                 ctx.Queue.Finish(item.Support.SupportId, QueueItemState.Failed, ex.Message);
             }
             finally
@@ -187,11 +190,11 @@ public sealed class PayablesFlow(FlowContext ctx)
     /// Reserves a request. False (and the queue item closed) when another run already has it. Not
     /// cancellable: a call cut short could leave a reservation nobody knows about.
     /// </summary>
-    private async Task<bool> ClaimAsync(ReadyPayable item)
+    private async Task<bool> ClaimAsync(ReadyPayable item, string claimId)
     {
         try
         {
-            await ctx.Api.ClaimBsoftPayableAsync(item.Support.SupportId, CancellationToken.None);
+            await ctx.Api.ClaimBsoftPayableAsync(item.Support.SupportId, claimId, CancellationToken.None);
             return true;
         }
         catch (ApiException ex) when (ex.Status == HttpStatusCode.Conflict)
@@ -206,11 +209,13 @@ public sealed class PayablesFlow(FlowContext ctx)
     /// Tells the system how a reserved request ended. When that fails the request stays reserved, so it
     /// is not launched again by itself: it shows up in the list to be checked.
     /// </summary>
-    private async Task<bool> ReportAsync(ReadyPayable item, string status, string? internalId, string? note)
+    private async Task<bool> ReportAsync(ReadyPayable item, string claimId, string status, string? internalId,
+        string? note)
     {
         try
         {
-            await ctx.Api.ReportBsoftPayableAsync(item.Support.SupportId, status, internalId, note, CancellationToken.None);
+            await ctx.Api.ReportBsoftPayableAsync(item.Support.SupportId, claimId, status, internalId, note,
+                CancellationToken.None);
             return true;
         }
         catch (ApiException ex)
